@@ -1,0 +1,10 @@
+out/
+artifacts/
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+docker_check.log
+runs/
+out_mine/
+DEFENSE.md

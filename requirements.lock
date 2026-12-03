@@ -1,0 +1,13 @@
+# Fully pinned runtime + test dependencies (installed with --no-deps, so every
+# transitive package is listed explicitly). Python 3.11.
+numpy==1.26.4
+scipy==1.13.1
+scikit-learn==1.5.2
+joblib==1.4.2
+threadpoolctl==3.5.0
+PyYAML==6.0.2
+tzdata==2024.2
+pytest==8.3.3
+iniconfig==2.0.0
+packaging==24.1
+pluggy==1.5.0

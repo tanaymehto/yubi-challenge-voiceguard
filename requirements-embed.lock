@@ -1,0 +1,2 @@
+# OPTIONAL encoder (VOICEGUARD_ENCODER=embed). Not needed for `make run`.
+fastembed==0.4.2

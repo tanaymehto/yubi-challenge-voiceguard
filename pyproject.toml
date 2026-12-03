@@ -1,0 +1,23 @@
+[project]
+name = "voiceguard"
+version = "1.0.0"
+description = "Fail-closed compliance auditing for AI voice-agent calls (Yubi campus challenge, Problem 4)"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy==1.26.4",
+  "scipy==1.13.1",
+  "scikit-learn==1.5.2",
+  "PyYAML==6.0.2",
+  "tzdata==2024.2",
+]
+
+[project.optional-dependencies]
+test = ["pytest==8.3.3"]
+embed = ["fastembed==0.4.2"]
+
+[project.scripts]
+voiceguard = "voiceguard.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

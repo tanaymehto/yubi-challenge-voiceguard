@@ -1,0 +1,20 @@
+# Example field mapping for an unfamiliar vendor export. Use with:
+#   make run INPUT=their_export.json MAPPING=configs/mappings/example_vendor.yaml
+# Only list what the alias table cannot resolve on its own. Dotted paths reach into nested objects.
+fields:
+  call_id: meta.ref            # {"meta": {"ref": "..."}}
+  turns: payload.lines         # list of turn objects (or one transcript string)
+  started_at: meta.dialled_at
+  borrower_id: meta.account
+turn_fields:
+  speaker: who
+  text: said
+  start: t0
+  end: t1
+speakers:                      # raw speaker label -> agent | customer
+  A: agent
+  B: customer
+  spk_0: agent
+  spk_1: customer
+assume_timezone: Asia/Kolkata  # for timestamps without an offset
+turn_time_unit: auto           # auto | s | ms

@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceGuard</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1d1f24; --muted: #6b6f78; --line: #e4e1d8;
+    --accent: #3b4cca; --accent-soft: #eceefc;
+    --crit: #b42318; --crit-bg: #fdecea; --high: #c2410c; --high-bg: #fff1e6;
+    --med: #a16207; --med-bg: #fdf6e3; --low: #4b5563; --low-bg: #f1f2f4;
+    --ok: #15803d; --ok-bg: #e9f7ef; --rev: #6d28d9; --rev-bg: #f3edff;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--sans); }
+  button, select, input, textarea { font: inherit; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); height: 60px; }
+  .brand { font-weight: 700; letter-spacing: -0.01em; font-size: 16px; display: flex; align-items: center; gap: 8px; margin-right: 8px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); transform: rotate(45deg); }
+  .chip { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line); padding: 3px 8px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+  .spacer { flex: 1; }
+  .btn { font-weight: 600; font-size: 13px; border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  .btn:hover { border-color: #cfcbbf; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:disabled { opacity: .4; cursor: default; }
+  .btn.v { background: var(--crit); border-color: var(--crit); color: #fff; }
+  .btn.f { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .btn.link { border: none; background: none; color: var(--accent); padding: 0; }
+  select.run { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); max-width: 340px; }
+  .view { display: none; height: calc(100% - 60px); }
+  .view.on { display: block; }
+
+  /* ---------- upload ---------- */
+  .center { max-width: 760px; margin: 0 auto; padding: 48px 24px; }
+  h1 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .drop { border: 1.5px dashed #cdc8bb; border-radius: 14px; background: var(--panel); padding: 40px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.hover { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .big { font-size: 16px; font-weight: 600; }
+  .drop .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .files { margin: 14px 0 0; padding: 0; list-style: none; }
+  .files li { display: flex; justify-content: space-between; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; font-size: 13px; }
+  .files li span:last-child { color: var(--muted); font-family: var(--mono); }
+  .field { margin-top: 18px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .06em; }
+  .field input, .field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .field textarea { font: 12.5px/1.5 var(--mono); min-height: 160px; }
+  details { margin-top: 18px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .row-actions { display: flex; align-items: center; gap: 14px; margin-top: 24px; }
+  .formats { margin-top: 36px; border-top: 1px solid var(--line); padding-top: 20px; color: var(--muted); font-size: 13px; }
+  .formats code { font: 12px var(--mono); background: #eeece5; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  pre.example { font: 12px/1.5 var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; color: var(--ink); }
+  .err { color: var(--crit); margin-top: 12px; font-size: 13px; }
+
+  /* ---------- progress ---------- */
+  .bar { height: 6px; background: #e9e6dd; border-radius: 3px; overflow: hidden; margin: 22px 0 10px; }
+  .bar i { display: block; height: 100%; width: 35%; background: var(--accent); border-radius: 3px; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  .counter { font: 13px var(--mono); color: var(--muted); }
+
+  /* ---------- results ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border-bottom: 1px solid var(--line); }
+  .kpi { background: var(--panel); padding: 10px 18px; }
+  .kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .kpi .value { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .value small { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .banner { background: var(--accent-soft); color: #2b3696; padding: 8px 24px; font-size: 13px; border-bottom: 1px solid var(--line); display: none; }
+  .split { display: grid; grid-template-columns: 440px 1fr; height: calc(100% - 66px); }
+  .split.withbanner { height: calc(100% - 102px); }
+  .queue { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+  .filters { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+  .tab { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 13px; color: var(--muted); }
+  .tab.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .filters select, .filters input { font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+  .filters input { flex: 1; min-width: 120px; }
+  .filters select { max-width: 160px; }
+  .list { overflow: auto; flex: 1; }
+  .item { padding: 11px 16px; border-bottom: 1px solid var(--line); cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .item:hover { background: #faf9f6; }
+  .item.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .item .id { font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; }
+  .item .reason { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prio { font: 12px var(--mono); color: var(--muted); }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; letter-spacing: .02em; }
+  .CRITICAL { color: var(--crit); background: var(--crit-bg); } .HIGH { color: var(--high); background: var(--high-bg); }
+  .MEDIUM { color: var(--med); background: var(--med-bg); } .LOW, .INFO { color: var(--low); background: var(--low-bg); }
+  .d-VIOLATION { color: var(--crit); background: var(--crit-bg); } .d-NEEDS_REVIEW { color: var(--rev); background: var(--rev-bg); } .d-OK { color: var(--ok); background: var(--ok-bg); }
+  .done { color: var(--ok); font-size: 11px; font-weight: 600; }
+  .detail { overflow: auto; padding: 22px 32px 0; min-height: 0; position: relative; }
+  .empty { color: var(--muted); padding: 60px 20px; text-align: center; }
+  h2 { margin: 0 0 4px; font-size: 17px; font-family: var(--mono); font-weight: 600; word-break: break-all; }
+  .meta { color: var(--muted); font-size: 12.5px; display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .section { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 20px 0 10px; }
+  .finding { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 8px; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; }
+  .finding .rid { font: 12px var(--mono); font-weight: 600; }
+  .finding .st { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .finding a { color: var(--accent); cursor: pointer; font-size: 12px; }
+  .convo { display: flex; flex-direction: column; gap: 8px; }
+  .turn { max-width: 78%; padding: 9px 13px; border-radius: 12px; border: 1px solid transparent; }
+  .turn .who { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 2px; display: flex; gap: 8px; }
+  .turn.agent { background: var(--panel); border-color: var(--line); align-self: flex-start; }
+  .turn.customer { background: #eae8e1; align-self: flex-end; }
+  .turn.unknown { background: #fff7d6; align-self: center; border: 1px dashed #d4b106; }
+  .turn.flag { border-color: var(--crit); box-shadow: 0 0 0 3px var(--crit-bg); }
+  .turn.grey { border-color: var(--rev); box-shadow: 0 0 0 3px var(--rev-bg); }
+  .turn.pulse { animation: pulse 1.2s ease-out; }
+  @keyframes pulse { from { box-shadow: 0 0 0 10px rgba(59,76,202,.25); } }
+  .actions { position: sticky; bottom: 0; margin: 22px -32px 0; padding: 12px 32px; background: rgba(246,245,241,.96); backdrop-filter: blur(6px); border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  .actions input { flex: 1; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  kbd { font: 10px var(--mono); border: 1px solid rgba(255,255,255,.5); border-radius: 4px; padding: 0 4px; margin-left: 6px; opacity: .8; }
+  .btn:not(.v):not(.f) kbd { border-color: var(--line); }
+  table.rej { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.rej td, table.rej th { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.rej td.mono { font: 12px var(--mono); color: var(--muted); max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu { position: relative; }
+  .menu .pop { display: none; position: absolute; right: 0; top: 40px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.08); min-width: 230px; z-index: 10; padding: 6px; }
+  .menu.open .pop { display: block; }
+  .menu .pop a { display: block; padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 13px; }
+  .menu .pop a:hover { background: var(--bg); }
+  .modal { position: fixed; inset: 0; background: rgba(20,20,25,.35); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .modal.on { display: flex; }
+  .card { background: var(--panel); border-radius: 14px; padding: 26px 28px; width: 560px; max-width: 92vw; box-shadow: 0 20px 60px rgba(0,0,0,.2); }
+  .card h3 { margin: 0 0 4px; font-size: 18px; }
+  .card .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 0; }
+  .card .grid div { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+  .card .grid b { display: block; font-size: 20px; }
+  .card .grid span { font-size: 12px; color: var(--muted); }
+  .toast { position: fixed; bottom: 20px; right: 20px; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; z-index: 30; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span>VoiceGuard</div>
+  <select class="run" id="runSel" title="Audit runs"></select>
+  <button class="btn" id="newBtn">+ New audit</button>
+  <span class="spacer"></span>
+  <span class="chip" id="policyChip"></span>
+  <button class="btn" id="modelBtn">Model &amp; feedback</button>
+  <div class="menu" id="dlMenu"><button class="btn" id="dlBtn">Download ▾</button><div class="pop" id="dlPop"></div></div>
+</header>
+
+<!-- ================= UPLOAD ================= -->
+<section class="view" id="vUpload">
+  <div class="center">
+    <h1>Audit voice-agent calls</h1>
+    <p class="sub">Upload call transcripts from your voice platform. Every call is checked against the RBI recovery-conduct policy and labelled OK, VIOLATION or NEEDS REVIEW, with the exact line as evidence.</p>
+    <div class="drop" id="drop">
+      <div class="big">Drop files here or click to choose</div>
+      <div class="hint">.jsonl · .json · .csv · .tsv · .txt &nbsp;·&nbsp; several files allowed &nbsp;·&nbsp; up to <span id="maxMb">200</span> MB each</div>
+      <input type="file" id="fileIn" multiple accept=".json,.jsonl,.ndjson,.csv,.tsv,.txt" hidden>
+    </div>
+    <ul class="files" id="fileList"></ul>
+    <div class="field"><label>Run name (optional)</label><input id="runName" placeholder="e.g. Collections batch 03-Dec"></div>
+    <details>
+      <summary>Advanced: field mapping for an unfamiliar export format</summary>
+      <div class="field"><label>Mapping YAML (only fields the auto-detection misses)</label>
+<textarea id="mapping" placeholder="fields:
+  call_id: meta.ref          # dotted path into each record
+  turns: payload.lines
+  started_at: meta.dialled_at
+turn_fields:
+  speaker: who
+  text: said
+speakers:
+  A: agent
+  B: customer
+assume_timezone: Asia/Kolkata"></textarea></div>
+    </details>
+    <div class="row-actions">
+      <button class="btn primary" id="startBtn" disabled>Start audit</button>
+      <span style="color:var(--muted)">or</span>
+      <button class="btn link" id="sampleBtn">try it with 1,000 sample calls</button>
+    </div>
+    <div class="err" id="upErr"></div>
+    <div class="formats">
+      <b style="color:var(--ink)">What the uploader understands.</b> Field names are matched automatically: <code>call_id</code>/<code>id</code>/<code>uuid</code>, <code>turns</code>/<code>transcript</code>/<code>utterances</code>/<code>segments</code>, <code>started_at</code>/<code>start_time</code>/<code>timestamp</code>, speakers <code>agent</code>/<code>bot</code>/<code>assistant</code> vs <code>customer</code>/<code>user</code>/<code>borrower</code>. CSV can be one row per call or one row per turn. Plain text works too:
+<pre class="example">=== CALL-001 ===
+# start_time: 2026-12-03 18:40
+Agent: Hello, this is an AI assistant calling on behalf of Sunrise Finance.
+Customer: Yes, speaking.</pre>
+      Records that cannot be parsed are never dropped silently; they appear under <b>Rejected</b> with the reason.
+    </div>
+  </div>
+</section>
+
+<!-- ================= PROGRESS ================= -->
+<section class="view" id="vProgress">
+  <div class="center">
+    <h1 id="pTitle">Auditing…</h1>
+    <p class="sub" id="pSub"></p>
+    <div class="bar"><i></i></div>
+    <div class="counter" id="pCount"></div>
+    <div class="err" id="pErr"></div>
+  </div>
+</section>
+
+<!-- ================= RESULTS ================= -->
+<section class="view" id="vResults">
+  <section class="kpis" id="kpis"></section>
+  <div class="banner" id="evalBanner"></div>
+  <main class="split" id="split">
+    <aside class="queue">
+      <div class="filters">
+        <button class="tab on" data-d="NEEDS_REVIEW">Needs review</button>
+        <button class="tab" data-d="VIOLATION">Violations</button>
+        <button class="tab" data-d="ALL">All</button>
+        <button class="tab" data-d="REJECTED">Rejected</button>
+      </div>
+      <div class="filters" id="subFilters">
+        <input id="search" placeholder="Search call id">
+        <select id="rule"><option value="">All rules</option></select>
+      </div>
+      <div class="list" id="list"></div>
+    </aside>
+    <section class="detail" id="detail"><div class="empty">Select a call from the list.</div></section>
+  </main>
+</section>
+
+<div class="modal" id="modelModal"><div class="card" id="modelCard"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtBytes = (n) => n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : (n / 1e3).toFixed(1) + " KB";
+async function api(url, opts = {}) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1600); }
+function show(view) { document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === view)); $("#dlMenu").style.display = view === "vResults" ? "" : "none"; }
+
+let S = { run: null, decision: "NEEDS_REVIEW", rule: "", q: "", items: [], sel: -1, files: [], poll: null };
+
+// ---------------- runs ----------------
+async function loadRuns(selectId) {
+  const runs = await api("/api/runs");
+  $("#runSel").innerHTML = runs.length
+    ? runs.map((r) => `<option value="${r.id}">${esc(r.name)} · ${r.status === "done" ? (r.audited + " calls") : r.status}</option>`).join("")
+    : `<option value="">No audits yet</option>`;
+  if (selectId) $("#runSel").value = selectId;
+  return runs;
+}
+$("#runSel").onchange = (e) => e.target.value && openRun(e.target.value);
+$("#newBtn").onclick = () => { resetUpload(); show("vUpload"); };
+
+async function openRun(id) {
+  clearInterval(S.poll);
+  S.run = id;
+  const m = await api(`/api/runs/${id}`);
+  if (m.status === "done") return openResults(id);
+  if (m.status === "failed") { show("vProgress"); $("#pTitle").textContent = "Audit failed"; $("#pSub").textContent = m.name; $("#pErr").textContent = m.error; $(".bar").style.display = "none"; $("#pCount").textContent = ""; return; }
+  if (m.status === "created") { resetUpload(); show("vUpload"); return; }
+  watch(id);
+}
+
+function watch(id) {
+  show("vProgress"); $(".bar").style.display = ""; $("#pErr").textContent = "";
+  const tick = async () => {
+    const m = await api(`/api/runs/${id}`);
+    $("#pTitle").textContent = m.status === "queued" ? "Waiting in queue…" : "Auditing…";
+    $("#pSub").textContent = `${m.name} · ${m.files.map((f) => f.name).join(", ")}`;
+    $("#pCount").textContent = `${(m.audited || 0).toLocaleString()} calls audited · ${(m.rejected || 0).toLocaleString()} records rejected`;
+    if (m.status === "done") { clearInterval(S.poll); await loadRuns(id); openResults(id); }
+    if (m.status === "failed") { clearInterval(S.poll); openRun(id); }
+  };
+  tick(); S.poll = setInterval(tick, 800);
+}
+
+// ---------------- upload ----------------
+function resetUpload() { S.files = []; renderFiles(); $("#upErr").textContent = ""; $("#runName").value = ""; }
+function renderFiles() {
+  $("#fileList").innerHTML = S.files.map((f) => `<li><span>${esc(f.name)}</span><span>${fmtBytes(f.size)}</span></li>`).join("");
+  $("#startBtn").disabled = !S.files.length;
+}
+function addFiles(list) { for (const f of list) if (!S.files.find((x) => x.name === f.name)) S.files.push(f); renderFiles(); }
+const drop = $("#drop");
+drop.onclick = () => $("#fileIn").click();
+$("#fileIn").onchange = (e) => addFiles(e.target.files);
+["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("hover"); }));
+["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("hover"); }));
+drop.addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+
+$("#startBtn").onclick = async () => {
+  $("#upErr").textContent = ""; $("#startBtn").disabled = true;
+  try {
+    const run = await api("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("#runName").value, mapping: $("#mapping").value }) });
+    for (const f of S.files) {
+      $("#startBtn").textContent = `Uploading ${f.name}…`;
+      await api(`/api/runs/${run.id}/files?name=${encodeURIComponent(f.name)}`, { method: "PUT", body: f });
+    }
+    await api(`/api/runs/${run.id}/start`, { method: "POST" });
+    await loadRuns(run.id); S.run = run.id; watch(run.id);
+  } catch (e) { $("#upErr").textContent = e.message; }
+  $("#startBtn").textContent = "Start audit"; $("#startBtn").disabled = !S.files.length;
+};
+$("#sampleBtn").onclick = async () => {
+  try { const m = await api("/api/sample", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); await loadRuns(m.id); S.run = m.id; watch(m.id); }
+  catch (e) { $("#upErr").textContent = e.message; }
+};
+
+// ---------------- results ----------------
+async function openResults(id) {
+  show("vResults");
+  const s = await api(`/api/runs/${id}/summary`);
+  const d = s.decisions || {}, total = s.audited_calls || 0, lat = s.latency_ms_per_call || {};
+  const auto = total ? (((d.VIOLATION || 0) + (d.OK || 0)) / total * 100).toFixed(1) : "0";
+  const k = [
+    ["Audited calls", total.toLocaleString()],
+    ["Violations", (d.VIOLATION || 0).toLocaleString()],
+    ["Needs review", (d.NEEDS_REVIEW || 0).toLocaleString() + `<small> · ${s.reviewed} done</small>`],
+    ["OK", (d.OK || 0).toLocaleString()],
+    ["Decided automatically", auto + "<small>%</small>"],
+    ["Rejected records", (s.rejected_records || 0).toLocaleString() + (s.exact_duplicates ? `<small> · ${s.exact_duplicates} dup</small>` : "")],
+    ["Latency p95", (lat.p95 ?? "–") + "<small> ms/call</small>"],
+  ];
+  $("#kpis").innerHTML = k.map(([l, v]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div></div>`).join("");
+  const ev = s.evaluation;
+  $("#evalBanner").style.display = ev ? "block" : "none";
+  $("#split").classList.toggle("withbanner", !!ev);
+  if (ev) $("#evalBanner").innerHTML = `Sample data with ground truth: decision accuracy <b>${(ev.decision_accuracy * 100).toFixed(1)}%</b> · violating calls passed as OK <b>${(ev.missed_violation_rate * 100).toFixed(1)}%</b> (synthetic calls from phrasing families the model never trained on).`;
+  $("#rule").innerHTML = `<option value="">All rules</option>` + s.rules.map((r) => `<option>${esc(r)}</option>`).join("");
+  $("#dlPop").innerHTML = [["verdicts.jsonl", "All verdicts (JSONL)"], ["review_queue.jsonl", "Review queue (ranked)"], ["rejected.jsonl", "Rejected records + reasons"],
+    ["report.md", "Run report (Markdown)"], ["summary.json", "Summary (JSON)"], ["review_decisions.jsonl", "Reviewer decisions"]]
+    .map(([f, l]) => `<a href="/api/runs/${id}/download/${f}">${l}</a>`).join("");
+  S.decision = "NEEDS_REVIEW"; S.rule = ""; S.q = ""; $("#search").value = "";
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.d === "NEEDS_REVIEW"));
+  loadQueue();
+}
+
+async function loadQueue() {
+  $("#subFilters").style.display = S.decision === "REJECTED" ? "none" : "";
+  if (S.decision === "REJECTED") return loadRejected();
+  S.items = await api(`/api/runs/${S.run}/queue?decision=${S.decision}&rule=${encodeURIComponent(S.rule)}&q=${encodeURIComponent(S.q)}`);
+  $("#list").innerHTML = S.items.length ? S.items.map((it, i) => `
+    <div class="item" data-i="${i}">
+      <div class="id">${esc(it.call_id)}</div>
+      <div>${it.reviewed ? `<span class="done">✓ ${esc(it.reviewed.replace("_", " "))}</span>` : (it.decision === "NEEDS_REVIEW" ? `<span class="prio">risk ${it.priority.toFixed(2)}</span>` : "")}</div>
+      <div><span class="badge d-${it.decision}">${it.decision.replace("_", " ")}</span> ${it.decision !== "OK" ? `<span class="badge ${it.max_severity}">${it.max_severity}</span>` : ""}</div>
+      <div></div>
+      <div class="reason">${esc(it.reason)}</div>
+    </div>`).join("") : `<div class="empty">${S.decision === "NEEDS_REVIEW" ? "Nothing needs review. Every call was decided automatically." : "Nothing here."}</div>`;
+  document.querySelectorAll(".item").forEach((r) => r.onclick = () => select(+r.dataset.i));
+  if (S.items.length) select(0); else $("#detail").innerHTML = `<div class="empty">Select a call from the list.</div>`;
+}
+
+async function loadRejected() {
+  const rows = await api(`/api/runs/${S.run}/rejected`);
+  S.items = []; S.sel = -1;
+  $("#list").innerHTML = `<div class="empty">${rows.length} record(s) could not be parsed.<br>Details on the right.</div>`;
+  $("#detail").innerHTML = rows.length ? `<h2>Rejected records</h2><div class="meta">Each input record is either audited, recognised as an exact duplicate, or listed here with a reason. Nothing is dropped silently.</div>
+    <table class="rej"><tr><th>Source</th><th>Reason</th><th>Preview</th></tr>${rows.map((r) => `<tr><td class="mono">${esc(r.source)}</td><td>${esc(r.reason)}</td><td class="mono">${esc(r.raw_preview)}</td></tr>`).join("")}</table>`
+    : `<div class="empty">No rejected records. Every input record was parsed.</div>`;
+}
+
+async function select(i) {
+  if (i < 0 || i >= S.items.length) return;
+  S.sel = i;
+  document.querySelectorAll(".item").forEach((r) => r.classList.toggle("sel", +r.dataset.i === i));
+  document.querySelector(`.item[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
+  const d = await api(`/api/runs/${S.run}/call?id=` + encodeURIComponent(S.items[i].call_id));
+  const v = d.verdict, flags = {};
+  v.findings.forEach((f) => { if (f.turn_idx !== null) flags[f.turn_idx] = f.status === "violation" ? "flag" : (flags[f.turn_idx] || "grey"); });
+  const m = d.meta || {};
+  const reviewable = v.decision !== "OK";
+  $("#detail").innerHTML = `
+    <h2>${esc(v.call_id)}</h2>
+    <div class="meta">
+      <span class="badge d-${v.decision}">${v.decision.replace("_", " ")}</span>
+      ${m.started_at ? `<span>started ${esc(m.started_at)}</span>` : `<span>start time unknown</span>`}
+      ${m.lender ? `<span>${esc(m.lender)}</span>` : ""}${m.borrower_id ? `<span>borrower ${esc(m.borrower_id)}</span>` : ""}
+      ${m.direction ? `<span>${esc(m.direction)}</span>` : ""}<span>${esc(v.source)}</span>
+    </div>
+    <div class="section">Findings (${v.findings.length})</div>
+    ${v.findings.map((f) => `
+      <div class="finding">
+        <span class="badge ${f.severity}">${f.severity}</span>
+        <div><div class="rid">${esc(f.rule_id)} <span class="st">· ${esc(f.status)} · ${esc(f.tier)}</span></div><div>${esc(f.detail)}</div></div>
+        ${f.turn_idx !== null ? `<a data-t="${f.turn_idx}">turn ${f.turn_idx} →</a>` : "<span></span>"}
+      </div>`).join("") || `<div class="empty" style="padding:20px">No findings: this call passed every check.</div>`}
+    <div class="section">Transcript</div>
+    <div class="convo">${d.turns.length ? d.turns.map((t) => `
+      <div class="turn ${t.speaker} ${flags[t.idx] || ""}" id="t${t.idx}">
+        <div class="who"><span>${t.idx} · ${esc(t.speaker)}</span>${t.start !== null ? `<span>${t.start.toFixed(1)}s</span>` : ""}${t.asr_confidence !== null ? `<span>asr ${t.asr_confidence.toFixed(2)}</span>` : ""}</div>
+        ${esc(t.text)}
+      </div>`).join("") : `<div class="empty">Transcript not available.</div>`}</div>
+    ${reviewable ? `<div class="actions">
+      <input id="note" placeholder="Reviewer note (optional)" value="${esc(d.review?.note || "")}">
+      <button class="btn v" data-l="confirmed_violation">Confirm violation<kbd>c</kbd></button>
+      <button class="btn f" data-l="false_alarm">False alarm<kbd>f</kbd></button>
+      <button class="btn" data-l="escalate" title="Send to a senior compliance officer. Not used for training.">Escalate<kbd>e</kbd></button>
+    </div>` : `<div style="height:24px"></div>`}`;
+  document.querySelectorAll(".finding a").forEach((a) => a.onclick = () => {
+    const el = document.getElementById("t" + a.dataset.t); el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse");
+  });
+  document.querySelectorAll(".actions .btn").forEach((b) => b.onclick = () => review(b.dataset.l));
+}
+
+async function review(label) {
+  const it = S.items[S.sel]; if (!it || it.decision === "OK") return;
+  try {
+    await api(`/api/runs/${S.run}/review`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ call_id: it.call_id, label, note: $("#note")?.value || "" }) });
+  } catch (e) { return toast("Error: " + e.message); }
+  it.reviewed = label;
+  const cell = document.querySelector(`.item[data-i="${S.sel}"] div:nth-child(2)`);
+  if (cell) cell.innerHTML = `<span class="done">✓ ${label.replace("_", " ")}</span>`;
+  toast("Saved: " + label.replace("_", " "));
+  select(S.sel + 1);
+}
+
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on")); b.classList.add("on");
+  S.decision = b.dataset.d; loadQueue();
+});
+$("#rule").onchange = (e) => { S.rule = e.target.value; loadQueue(); };
+let st; $("#search").oninput = (e) => { clearTimeout(st); st = setTimeout(() => { S.q = e.target.value; loadQueue(); }, 250); };
+$("#dlBtn").onclick = (e) => { e.stopPropagation(); $("#dlMenu").classList.toggle("open"); };
+document.addEventListener("click", () => $("#dlMenu").classList.remove("open"));
+document.addEventListener("keydown", (e) => {
+  if (!$("#vResults").classList.contains("on") || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (e.key === "j") select(S.sel + 1);
+  if (e.key === "k") select(S.sel - 1);
+  if (e.key === "c") review("confirmed_violation");
+  if (e.key === "f") review("false_alarm");
+  if (e.key === "e") review("escalate");
+});
+
+// ---------------- model & feedback ----------------
+async function renderModel() {
+  const m = await api("/api/model");
+  const dec = m.decisions || {}, rt = m.retrain || {};
+  $("#modelCard").innerHTML = `
+    <h3>Model &amp; reviewer feedback</h3>
+    <div class="chip" style="max-width:100%">${esc(m.model_version)}</div>
+    <div class="grid">
+      <div><b>${dec.confirmed_violation || 0}</b><span>confirmed violations</span></div>
+      <div><b>${dec.false_alarm || 0}</b><span>false alarms</span></div>
+      <div><b>${m.human_rows}</b><span>new training examples (AI findings only)</span></div>
+      <div><b>${(m.policy_feedback || []).length}</b><span>false alarms on deterministic rules (fix the policy, not the model)</span></div>
+    </div>
+    <p style="color:var(--muted);font-size:13px;margin:0 0 16px">Retraining adds reviewer labels on AI findings to the training set (each counted 5×), recalibrates, and swaps the new model in for the next audit. Escalations are not used for training. Every verdict records the model version that produced it.</p>
+    <div style="display:flex;gap:10px;align-items:center">
+      <button class="btn primary" id="retrainBtn" ${rt.status === "running" ? "disabled" : ""}>${rt.status === "running" ? "Retraining…" : "Retrain with feedback"}</button>
+      <button class="btn" onclick="document.getElementById('modelModal').classList.remove('on')">Close</button>
+      <span style="color:var(--muted);font-size:13px">${rt.status === "done" ? "Last retrain: " + esc(rt.at) : rt.status === "skipped" ? esc(rt.reason) : rt.status === "failed" ? "Failed: " + esc(rt.error) : ""}</span>
+    </div>`;
+  $("#retrainBtn").onclick = async () => { try { await api("/api/retrain", { method: "POST" }); toast("Retraining started"); renderModel(); pollModel(); } catch (e) { toast(e.message); } };
+}
+function pollModel() { const t = setInterval(async () => { const m = await api("/api/model"); if (m.retrain.status !== "running") { clearInterval(t); renderModel(); loadInfo(); toast("Retrain " + m.retrain.status); } }, 1500); }
+$("#modelBtn").onclick = () => { $("#modelModal").classList.add("on"); renderModel(); };
+$("#modelModal").onclick = (e) => { if (e.target.id === "modelModal") e.target.classList.remove("on"); };
+
+async function loadInfo() {
+  const h = await api("/api/health");
+  $("#policyChip").textContent = "policy " + h.policy_version + " · model " + h.model_version.split("|")[0];
+  $("#maxMb").textContent = h.max_upload_mb;
+}
+
+(async () => {
+  await loadInfo();
+  const runs = await loadRuns();
+  if (runs.length) openRun(runs[0].id); else show("vUpload");
+})();
+</script>
+</body>
+</html>
