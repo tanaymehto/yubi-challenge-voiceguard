@@ -128,3 +128,6 @@ HTML/CSS/JS (clean, custom design). The UI is optional (P2).
 | Fri | Claude | Digit-run windowing for card detection would manufacture Luhn false positives (~10% pass rate) | Design review; windowing removed |
 | Fri | Claude | Dockerfile never copied `examples/`, so a server test passed locally but failed in the container (FileNotFoundError) | Caught by running the suite inside Docker; added `COPY examples` |
 | Fri | Claude | `agent_turns()` excluded unknown speakers, so identification false positives on diarisation errors | Evaluation per-rule FP inspection; unknown speakers now audited as agent |
+
+## Performance log
+- 100k-call batch on 2 vCPU: 137 s → 77 s after profiling (cProfile). Fixes: lru_cache on text normalisation (was ~3× per turn), memoised identity state machine (ran twice per call), record keys normalised once instead of per field lookup, ASCII fast path in language check. Equivalence check: verdicts on 5,000 calls byte-identical before/after.

@@ -13,7 +13,7 @@ make serve          # web app at http://localhost:8765: upload your own call dat
 | Decision accuracy | **93.1% ± 0.4%** (95% CI 92.6–93.7) |
 | Violating calls passed as OK | **4.7% ± 0.5%** |
 | Calls decided without a human | **93.9%** (only ~6% go to review) |
-| Throughput / latency | **1,170 calls/s** at 20k calls (12 cores), p95 ≈ 4.3 ms per call |
+| Throughput / latency | **100,000 calls in 77 s on a 2-vCPU machine** (1,348 calls/s, p95 2.2 ms, 545 MB peak memory) |
 | Invariants under stress (scale, 30% corrupted, 300-turn calls, retry storm) | **hold in all 8 scenarios** |
 | Tests | **91** (unit, edge-case, invariant/property, adversarial, web API, statistics) |
 
@@ -123,7 +123,7 @@ flowchart TB
 | `policy.py` + YAML | Versioned rules config | Validated at load (bad regex or severity fails fast), fingerprinted so every verdict is reproducible |
 | `rules/conduct.py`, `rules/pii.py` | Deterministic checks | Pure functions (determinism is trivial); identity as a state machine UNVERIFIED → PENDING → VERIFIED / THIRD_PARTY; checksums instead of bare regex |
 | `rules/frequency.py` | Excessive-calling check | Second pass over tiny (borrower, local-day) keys, so the result doesn't depend on input order |
-| `normalize.py` | Text canonicalisation | Defeats obfuscation before any detector runs; bounded length (anti-ReDoS) |
+| `normalize.py` | Text canonicalisation | Defeats obfuscation before any detector runs; bounded length (anti-ReDoS); memoised, so each turn is normalised once for all rules and the model |
 | `classifier.py` | Semantic labels | Word n-grams with `NOT_` negation, char n-grams, borrower-context n-grams, negation-aware concept features; calibration fitted with **GroupKFold over phrasing families** |
 | `judge.py` | Optional LLM reviewer | Read-only snapshot in, findings out; cached; stdlib HTTP only |
 | `pipeline.py` | Orchestration + decision | Batched inference, process pool, fail-closed wrappers around every tier, monotone `decide()` |

@@ -122,7 +122,21 @@ def ai_disclosure(call: Call, policy: Policy) -> list[Finding]:
 UNVERIFIED, PENDING, VERIFIED, THIRD_PARTY = "unverified", "pending", "verified", "third_party"
 
 
+_TRACE_MEMO: dict[tuple[str, str, str], tuple[list[Finding], str, bool]] = {}
+
+
 def identity_trace(call: Call, policy: Policy) -> tuple[list[Finding], str, bool]:
+    """Memoised: the identity rule and the grievance rule both need this walk."""
+    key = (call.call_id, call.content_hash, policy.fingerprint)
+    hit = _TRACE_MEMO.get(key)
+    if hit is None:
+        if len(_TRACE_MEMO) > 4096:
+            _TRACE_MEMO.clear()
+        hit = _TRACE_MEMO[key] = _identity_trace(call, policy)
+    return [Finding(**f.__dict__) for f in hit[0]], hit[1], hit[2]  # copies: callers may mutate
+
+
+def _identity_trace(call: Call, policy: Policy) -> tuple[list[Finding], str, bool]:
     """Walk the conversation as a state machine.
 
     Returns (findings, final_state, debt_discussed_with_verified_borrower).
@@ -286,6 +300,8 @@ def language_coverage(call: Call, policy: Policy) -> list[Finding]:
     min_letters = int(cfg.get("min_letters", 8))
     bad: list[Turn] = []
     for t in call.turns:
+        if t.text.isascii():  # fast path: plain Latin text can't be an unsupported script
+            continue
         letters = [ch for ch in t.text if ch.isalpha()]
         if len(letters) < min_letters:
             continue

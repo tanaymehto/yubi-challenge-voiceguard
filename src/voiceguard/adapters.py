@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from functools import lru_cache
 from typing import Any, Iterable, Iterator, Optional, Union
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -87,8 +88,26 @@ class AdapterError(ValueError):
 
 
 # ------------------------------------------------------------------- helpers
-def _norm_key(k: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", str(k).lower())
+_NON_ALNUM = re.compile(r"[^a-z0-9]")
+
+
+@lru_cache(maxsize=4096)
+def _norm_key_cached(k: str) -> str:
+    return _NON_ALNUM.sub("", k.lower())
+
+
+def _norm_key(k) -> str:
+    return _norm_key_cached(str(k))
+
+
+_ALIAS_NORM: dict[int, dict[str, list[str]]] = {}
+
+
+def _alias_norm(aliases: dict[str, list[str]]) -> dict[str, list[str]]:
+    key = id(aliases)
+    if key not in _ALIAS_NORM:
+        _ALIAS_NORM[key] = {c: [_norm_key(a) for a in al] for c, al in aliases.items()}
+    return _ALIAS_NORM[key]
 
 
 def _dig(obj: Any, dotted: str) -> Any:
@@ -103,22 +122,36 @@ def _dig(obj: Any, dotted: str) -> Any:
     return cur
 
 
-def _lookup(obj: dict, canonical: str, aliases: dict[str, list[str]], overrides: dict[str, str]) -> Any:
+class _Keyed:
+    """A record with its keys normalised ONCE (instead of once per field lookup)."""
+    __slots__ = ("obj", "norm", "_nested")
+
+    def __init__(self, obj: dict):
+        self.obj = obj
+        self.norm = {_norm_key(k): v for k, v in obj.items()}
+        self._nested: Optional[list[dict]] = None
+
+    def nested(self) -> list[dict]:
+        if self._nested is None:
+            self._nested = [{_norm_key(k): x for k, x in v.items()} for v in self.obj.values() if isinstance(v, dict)]
+        return self._nested
+
+
+def _lookup(obj: Union[dict, "_Keyed"], canonical: str, aliases: dict[str, list[str]], overrides: dict[str, str]) -> Any:
+    k = obj if isinstance(obj, _Keyed) else _Keyed(obj)
     if canonical in overrides:
-        return _dig(obj, overrides[canonical])
-    normed = {_norm_key(k): v for k, v in obj.items()}
-    for alias in aliases[canonical]:
-        v = normed.get(_norm_key(alias))
+        return _dig(k.obj, overrides[canonical])
+    names = _alias_norm(aliases)[canonical]
+    for alias in names:
+        v = k.norm.get(alias)
         if v is not None and v != "":
             return v
     # one level of nesting (e.g. {"metadata": {"start_time": ...}})
-    for v in obj.values():
-        if isinstance(v, dict):
-            nv = {_norm_key(k): x for k, x in v.items()}
-            for alias in aliases[canonical]:
-                x = nv.get(_norm_key(alias))
-                if x is not None and x != "":
-                    return x
+    for nv in k.nested():
+        for alias in names:
+            x = nv.get(alias)
+            if x is not None and x != "":
+                return x
     return None
 
 
@@ -239,24 +272,25 @@ def _build_turns(raw_turns: Any, cfg: AdapterConfig) -> tuple[Turn, ...]:
         raw_turns = parse_text_transcript(raw_turns, cfg)
     if not isinstance(raw_turns, list):
         raise AdapterError("turns field is neither a list nor a transcript string")
+    keyed_turns = [(_Keyed(rt) if isinstance(rt, dict) else rt) for rt in raw_turns]
     unit = cfg.turn_time_unit
     if unit == "auto":
         # heuristic: if any start offset > 36000 (10 h) it is almost certainly ms
         starts = []
-        for rt in raw_turns:
-            if isinstance(rt, dict):
+        for rt in keyed_turns:
+            if isinstance(rt, _Keyed):
                 v = _lookup(rt, "start", TURN_ALIASES, cfg.turn_fields)
                 if isinstance(v, (int, float)):
                     starts.append(v)
         unit = "ms" if starts and max(starts) > 36000 else "s"
     out: list[Turn] = []
-    for i, rt in enumerate(raw_turns):
+    for i, rt in enumerate(keyed_turns):
         if isinstance(rt, str):
             parsed = parse_text_transcript(rt, cfg) or [{"speaker": "unknown", "text": rt}]
             for p in parsed:
                 out.append(Turn(idx=len(out), speaker=_speaker(p["speaker"], cfg), text=p["text"]))
             continue
-        if not isinstance(rt, dict):
+        if not isinstance(rt, _Keyed):
             raise AdapterError(f"turn {i} is not an object")
         text = _lookup(rt, "text", TURN_ALIASES, cfg.turn_fields)
         if text is None:
@@ -284,29 +318,30 @@ def record_to_call(obj: Any, source: str, cfg: AdapterConfig) -> Record:
     if not isinstance(obj, dict):
         return RejectedRecord(source, "record is not a JSON object", preview)
     try:
-        raw_turns = _lookup(obj, "turns", FIELD_ALIASES, cfg.fields)
+        keyed = _Keyed(obj)
+        raw_turns = _lookup(keyed, "turns", FIELD_ALIASES, cfg.fields)
         if raw_turns is None:
             return RejectedRecord(source, "no transcript/turns field found", preview)
         turns = _build_turns(raw_turns, cfg)
         if not turns or not any(t.text.strip() for t in turns):
             return RejectedRecord(source, "transcript is empty", preview)
-        tz_name = _lookup(obj, "borrower_tz", FIELD_ALIASES, cfg.fields)
-        started = parse_datetime(_lookup(obj, "started_at", FIELD_ALIASES, cfg.fields), tz_name, cfg.assume_timezone)
-        cid = _lookup(obj, "call_id", FIELD_ALIASES, cfg.fields)
+        tz_name = _lookup(keyed, "borrower_tz", FIELD_ALIASES, cfg.fields)
+        started = parse_datetime(_lookup(keyed, "started_at", FIELD_ALIASES, cfg.fields), tz_name, cfg.assume_timezone)
+        cid = _lookup(keyed, "call_id", FIELD_ALIASES, cfg.fields)
         content_hash = compute_content_hash(str(cid or ""), turns, started)
         if cid is None or str(cid).strip() == "":
             cid = "anon-" + content_hash[:16]  # still audited; id derived from content
-        direction = _lookup(obj, "direction", FIELD_ALIASES, cfg.fields)
+        direction = _lookup(keyed, "direction", FIELD_ALIASES, cfg.fields)
         return Call(
             call_id=str(cid),
             turns=turns,
             started_at=started,
             borrower_tz=str(tz_name) if tz_name else None,
-            borrower_id=(str(v) if (v := _lookup(obj, "borrower_id", FIELD_ALIASES, cfg.fields)) is not None else None),
-            lender_name=(str(v) if (v := _lookup(obj, "lender_name", FIELD_ALIASES, cfg.fields)) is not None else None),
+            borrower_id=(str(v) if (v := _lookup(keyed, "borrower_id", FIELD_ALIASES, cfg.fields)) is not None else None),
+            lender_name=(str(v) if (v := _lookup(keyed, "lender_name", FIELD_ALIASES, cfg.fields)) is not None else None),
             direction=str(direction).lower() if direction else None,
-            consent_off_hours=_bool(_lookup(obj, "consent_off_hours", FIELD_ALIASES, cfg.fields)),
-            language=(str(v) if (v := _lookup(obj, "language", FIELD_ALIASES, cfg.fields)) is not None else None),
+            consent_off_hours=_bool(_lookup(keyed, "consent_off_hours", FIELD_ALIASES, cfg.fields)),
+            language=(str(v) if (v := _lookup(keyed, "language", FIELD_ALIASES, cfg.fields)) is not None else None),
             content_hash=content_hash,
             source=source,
         )

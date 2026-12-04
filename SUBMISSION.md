@@ -36,7 +36,7 @@ Docker (pinned Python 3.11), 12-core laptop, 4 workers. Accuracy: 5 seeds × 2,0
 | Decided automatically | 93.9% ± 0.4% |
 | Deterministic rules recall | 100% every seed (synthetic, partly by construction) |
 | AI recall, auto / incl. review: manipulated, false claim, abuse, threat | 98/100, 83/84, 66/66, 24/78 % |
-| Throughput (`make stress`) | 709 → 1,170 calls/s from 1k → 20k calls; p95 4.3 ms |
+| Throughput | **100k calls: 77 s on 2 vCPU** (1,348/s, p95 2.2 ms, 545 MB) |
 | Stress: 30% corrupted, 300-turn calls, retry storm, batch 1 vs 256 | invariants hold in all 8 scenarios |
 
 100k calls/day ≈ 1.2/s: ~1,000× headroom.

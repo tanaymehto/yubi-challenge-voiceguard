@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 
 _ZERO_WIDTH = re.compile("[​‌‍⁠﻿­]")
 _LEET = str.maketrans({"@": "a", "4": "a", "3": "e", "1": "i", "!": "i", "0": "o", "$": "s", "5": "s", "7": "t", "|": "i"})
@@ -42,16 +43,25 @@ def _despace(match: re.Match[str]) -> str:
     return re.sub(r"[\s.\-_*]", "", match.group(0))
 
 
+_WORD_WITH_LETTER = re.compile(r"\S*[a-z]\S*")
+
+
+@lru_cache(maxsize=262_144)
 def for_detection(text: str) -> str:
-    """Aggressive view used for semantic detection (not for PII digit checks)."""
+    """Aggressive view used for semantic detection (not for PII digit checks).
+
+    Cached: every rule and the classifier ask for the same view of the same
+    turn, so it is computed once per distinct text (pure function, so caching
+    cannot change results)."""
     t = basic(text)
     # de-leet only inside tokens that contain letters, so plain numbers ("Rs 5000") survive
-    t = " ".join(tok.translate(_LEET) if re.search(r"[a-z]", tok) else tok for tok in t.split(" "))
+    t = _WORD_WITH_LETTER.sub(lambda m: m.group(0).translate(_LEET), t)
     t = _SPACED.sub(_despace, t)
     t = _REPEAT.sub(r"\1\1", t)
     return t
 
 
+@lru_cache(maxsize=65_536)
 def digits_view(text: str) -> str:
     """Spoken digits to numerals: 'four four one seven' -> '4 4 1 7', 'double 5' -> '5 5'."""
     t = basic(text)
