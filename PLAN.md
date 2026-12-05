@@ -24,7 +24,7 @@ Golden rule: **when in doubt, NEEDS_REVIEW, never OK.**
 - [x] Repo layout: `README.md`, `SUBMISSION.md` (≤800 words, template), `Dockerfile`, `src/`, `tests/`
 - [x] Invariant tests (property-based)
 - [x] No hardcoding, no lookup tables of test answers; out-of-sample evaluation
-- [ ] `make run INPUT=<their file>` works on unseen formats
+- [x] `make run INPUT=<their file>` works on unseen formats (also via the web app upload)
 - [x] AI-assistance audit log kept **while building** (see bottom)
 
 ## UI rule
@@ -74,10 +74,10 @@ HTML/CSS/JS (clean, custom design). The UI is optional (P2).
 - [x] Hard negatives (polite-but-firm, borrower abuses agent, "not threatening you")
 - [x] Adversarial: prompt injection, impersonation, obfuscation ("p@y"), Hinglish
 - [x] Multi-format output (JSON / JSONL / CSV / txt) + messy records for adapter tests
-- [ ] Optional: LLM-generated paraphrases generated **offline once**, reviewed, committed
+- [ ] Optional: LLM-generated paraphrases generated **offline once**, reviewed, committed. *Not done: hand-written template families used instead*
 
 ### Phase 4 — AI check (Sat)
-- [ ] Multilingual sentence embeddings (e.g. paraphrase-multilingual-MiniLM), pinned, baked into image
+- [~] Multilingual sentence embeddings: implemented as optional encoder (`VOICEGUARD_ENCODER=embed`), **not benchmarked** (no network in build env); default is TF-IDF + concept features
 - [x] Input = agent line + previous customer line; only agent lines scored
 - [x] Logistic-regression head per label, calibrated (isotonic / Platt)
 - [x] Thresholds: high → VIOLATION, low → OK, between → NEEDS_REVIEW
@@ -104,9 +104,9 @@ HTML/CSS/JS (clean, custom design). The UI is optional (P2).
 
 ### Phase 8 — Stretch (P2, only if time)
 - [x] Optional LLM judge: `none` (default) / `local` (Ollama) / `api` (Gemini); must cite evidence
-- [ ] Red-team script (LLM plays tricky borrowers; output saved as test data)
+- [ ] Red-team script (LLM plays tricky borrowers). *Not built: adversarial cases are hand-written families instead*
 - [x] Review dashboard: FastAPI + custom HTML/CSS/JS (**no Streamlit**)
-- [ ] Feedback-loop script (review decisions become training labels)
+- [x] Feedback loop: review decisions become training labels (`feedback.py`, web app Retrain, `voiceguard retrain`)
 
 ### Phase 9 — Freeze (Sun by 4 PM)
 - [ ] Fresh clone, then `make run` on a clean machine, timed
@@ -116,7 +116,7 @@ HTML/CSS/JS (clean, custom design). The UI is optional (P2).
 
 ## Open items
 - [ ] Ask the campus coordinator: will evaluation data be provided, and in what format?
-- [ ] Confirm the exact RBI rule wording to cite in SUBMISSION.md
+- [x] RBI basis cited: recovery-conduct directions effective 1 Jan 2027 (calling window, recording, grievance officer, no intimidation)
 
 ## AI assistance audit log (fill as we go — mandatory section 8)
 | When | Tool | What it got wrong | How it was caught / fixed |
