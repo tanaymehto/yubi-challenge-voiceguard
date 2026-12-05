@@ -2,7 +2,7 @@
 **Candidate Name:** Tanay Mehto
 **Institution & Roll Identifier:** Vellore Institute of Technology | 23BCE0750
 **GitHub Repository Link:** https://github.com/tanaymehto/yubi-challenge-voiceguard
-**Target Commit Hash:** `2481692df78d4180db56ea28196891528efe270f`
+**Target Commit Hash:** `2293fc91456e81626bfb06e359c7c37e88d1344b`
 
 ## 1. Problem Definition
 An AI voice agent makes about 100k loan-recovery calls a day. One threatening, misleading or privacy-leaking call breaches RBI's recovery-conduct directions (effective 1 Jan 2027). The task is to audit **every** call continuously, prove each verdict with evidence, and **never silently pass a call it could not check**.

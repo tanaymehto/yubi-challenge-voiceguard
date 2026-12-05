@@ -1,0 +1,4 @@
+# Same line endings on every OS, so policy fingerprints and builds are identical everywhere.
+* text=auto eol=lf
+*.png binary
+*.pkl binary
